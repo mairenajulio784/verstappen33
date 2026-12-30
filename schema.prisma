@@ -1,0 +1,171 @@
+// ============================================================
+// MiNegocio POS — modelo de datos (Prisma + PostgreSQL)
+// Ver README § "Modelo de datos" para la justificación de campos.
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Rol {
+  ADMIN
+  VENDEDOR
+}
+
+enum MetodoPago {
+  EFECTIVO
+  TARJETA
+  TRANSFERENCIA
+}
+
+enum EstadoVenta {
+  COMPLETADA
+  CANCELADA
+}
+
+enum TipoMovimiento {
+  VENTA
+  COMPRA
+  AJUSTE
+}
+
+model User {
+  id           String              @id @default(cuid())
+  nombre       String
+  email        String              @unique
+  passwordHash String
+  rol          Rol                 @default(VENDEDOR)
+  activo       Boolean             @default(true)
+  createdAt    DateTime            @default(now())
+  sales        Sale[]
+  movements    InventoryMovement[]
+}
+
+model Product {
+  id                   String               @id @default(cuid())
+  sku                  String               @unique
+  nombre               String
+  /// Código de barras (EAN-13/UPC). Único y opcional.
+  codigoBarras         String?              @unique
+  /// Etiqueta de la unidad base: pieza, kg, litro…
+  unidadBase           String               @default("pieza")
+  precioBaseUnidad     Decimal              @db.Decimal(12, 2)
+  /// Umbral propio de stock bajo; null → usa Configuracion.stockBajoUmbralDefault
+  stockMinimoUnidades  Int?
+  activo               Boolean              @default(true)
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  presentations        Presentation[]
+  priceTiers           PriceTier[]
+  saleItems            SaleItem[]
+  movements            InventoryMovement[]
+}
+
+model Presentation {
+  id             String   @id @default(cuid())
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id])
+  /// "Unidad", "Media docena", "Docena", "Caja"…
+  nombre         String
+  /// Cuántas unidades base contiene (Unidad=1, Media docena=6, Docena=12, Caja=24/36/48…)
+  factorUnidades Int
+  /// Precio manual POR UNIDAD. Solo aplica si Configuracion.usarPrecioManual = true.
+  precioManual   Decimal? @db.Decimal(12, 2)
+  activo         Boolean  @default(true)
+  orden          Int      @default(0)
+
+  @@unique([productId, nombre])
+}
+
+model PriceTier {
+  id                      String  @id @default(cuid())
+  productId               String
+  product                 Product @relation(fields: [productId], references: [id])
+  cantidadMinimaUnidades  Int
+  /// Multiplicador sobre el precio unitario (0.85 = −15 %). Modo volumen:
+  /// se aplica a TODAS las unidades de la línea que alcanza el tramo.
+  multiplicadorPrecio     Decimal @db.Decimal(8, 4)
+  activo                  Boolean @default(true)
+
+  @@unique([productId, cantidadMinimaUnidades])
+}
+
+model Sale {
+  id        String       @id @default(cuid())
+  /// Folio secuencial legible: V-000001, V-000002…
+  folio     String       @unique
+  fecha     DateTime     @default(now())
+  usuarioId String
+  usuario   User         @relation(fields: [usuarioId], references: [id])
+  total     Decimal      @db.Decimal(12, 2)
+  metodoPago MetodoPago
+  estado    EstadoVenta  @default(COMPLETADA)
+  items     SaleItem[]
+
+  @@index([fecha])
+  @@index([usuarioId])
+}
+
+model SaleItem {
+  id                     String   @id @default(cuid())
+  saleId                 String
+  sale                   Sale     @relation(fields: [saleId], references: [id])
+  productId              String
+  product                Product  @relation(fields: [productId], references: [id])
+  /// Id de la presentación al momento de la venta (se guarda como texto:
+  /// la presentación puede editarse/borrarse después sin romper el ticket).
+  presentationId         String
+  cantidadPresentacion   Int
+  unidadesTotales        Int
+  precioUnitarioAplicado Decimal  @db.Decimal(12, 2)
+  subtotal               Decimal  @db.Decimal(12, 2)
+
+  // ——— Snapshots: el ticket histórico nunca cambia ———
+  nombreProducto            String
+  nombrePresentacion        String
+  factorUnidadesSnapshot    Int
+  precioBaseUnidadSnapshot  Decimal  @db.Decimal(12, 2)
+  multiplicadorAplicado     Decimal? @db.Decimal(8, 4)
+  tramoAplicadoCantidadMinima Int?
+  precioManualAplicado      Boolean  @default(false)
+}
+
+model InventoryMovement {
+  id               String           @id @default(cuid())
+  productId        String
+  product          Product          @relation(fields: [productId], references: [id])
+  tipo             TipoMovimiento
+  /// CON SIGNO: venta = negativo, compra = positivo, ajuste = ±
+  cantidadUnidades Int
+  /// Folio de venta u nota de compra/ajuste
+  referencia       String?
+  fecha            DateTime         @default(now())
+  usuarioId        String?
+  usuario          User?            @relation(fields: [usuarioId], references: [id])
+
+  @@index([productId, fecha])
+}
+
+/// Fila única (id = 1) con la configuración del negocio.
+model Configuracion {
+  id                    Int      @id @default(1)
+  nombreNegocio         String   @default("MiNegocio")
+  direccion             String?
+  telefono              String?
+  moneda                String   @default("NIO")
+  redondeoDecimales     Int      @default(2)
+  usarPrecioManual      Boolean  @default(false)
+  stockBajoUmbralDefault Int     @default(10)
+  updatedAt             DateTime @updatedAt
+}
+
+/// Contador atómico para folios de venta.
+model Counter {
+  id    String @id
+  value Int    @default(0)
+}

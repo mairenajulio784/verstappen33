@@ -1,0 +1,21 @@
+# dependencias
+node_modules/
+
+# builds
+dist/
+dev-dist/
+*.tsbuildinfo
+
+# variables de entorno (solo se versiona .env.example)
+.env
+.env.local
+.env.*.local
+
+# base de datos local
+*.db
+pgdata/
+
+# sistema
+.DS_Store
+Thumbs.db
+npm-debug.log*

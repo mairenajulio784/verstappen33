@@ -1,0 +1,5 @@
+# URL del backend (sin barra final).
+# En desarrollo local:
+VITE_API_URL="http://localhost:3000"
+# En producción (ejemplo Render):
+# VITE_API_URL="https://minegocio-api.onrender.com"

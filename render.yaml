@@ -1,0 +1,41 @@
+# ============================================================
+# Render Blueprint — MiNegocio POS
+# Crea la base de datos y la API de una sola vez.
+#
+# Uso: render.com → New → Blueprint → selecciona este repositorio → Apply.
+# (Se crea PostgreSQL "minegocio-db" + el servicio web "minegocio-api"
+#  con las migraciones aplicadas y un JWT_SECRET aleatorio generado.)
+#
+# DESPUÉS del despliegue (¡importante!):
+#  1. Pestaña "Shell" del servicio → ejecutar:  npm run seed -w backend
+#  2. Cuando tengas la URL del frontend en Vercel, editar CORS_ORIGIN
+#     en Environment y ponerla (sin barra final).
+# ============================================================
+
+databases:
+  - name: minegocio-db
+    plan: free
+    databaseName: minegocio
+    user: minegocio
+
+services:
+  - type: web
+    name: minegocio-api
+    runtime: node
+    plan: free
+    healthCheckPath: /health
+    buildCommand: npm install && npx prisma generate --schema backend/prisma/schema.prisma && npx prisma migrate deploy --schema backend/prisma/schema.prisma
+    startCommand: npx tsx backend/src/index.ts
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: minegocio-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      # ⚠️ Reemplazar tras crear el frontend en Vercel por su URL (sin barra final),
+      # por ejemplo: https://minegocio-pos.vercel.app
+      - key: CORS_ORIGIN
+        value: https://pendiente.vercel.app
+      - key: TZ
+        value: America/Managua
